@@ -1,0 +1,53 @@
+{
+  "name": "VC Moderator Bot",
+  "description": "Telegram VC mein gaali dene wale ko mute karne wala bot",
+  "stack": "container",
+  "env": {
+    "API_ID": {
+      "description": "my.telegram.org se API ID",
+      "required": true
+    },
+    "API_HASH": {
+      "description": "my.telegram.org se API Hash",
+      "required": true
+    },
+    "BOT_TOKEN": {
+      "description": "@BotFather se bot token",
+      "required": true
+    },
+    "OWNER_ID": {
+      "description": "Aapke main account ki numeric ID",
+      "required": true
+    },
+    "STRING_SESSION": {
+      "description": "Assistant ki Telethon v1 string session",
+      "required": true
+    },
+    "WHISPER_MODEL": {
+      "description": "tiny, base ya small (bade model ko zyada RAM)",
+      "required": false,
+      "value": "tiny"
+    },
+    "USE_MODEL": {
+      "description": "AI abuse model: true ke liye 2.5 GB+ RAM rakho",
+      "required": false,
+      "value": "false"
+    },
+    "MODEL_LIMIT": {
+      "description": "0 se 1 ke beech",
+      "required": false,
+      "value": "0.85"
+    }
+  },
+  "formation": {
+    "worker": {
+      "quantity": 1,
+      "size": "standard-2x"
+    }
+  },
+  "addons": [
+    {
+      "plan": "heroku-postgresql:essential-0"
+    }
+  ]
+}

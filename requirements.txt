@@ -1,0 +1,6 @@
+telethon>=1.40,<2
+py-tgcalls>=3.0,<4
+faster-whisper
+transformers
+numpy
+psycopg[binary]
