@@ -26,17 +26,42 @@
     "WHISPER_MODEL": {
       "description": "tiny, base ya small (bade model ko zyada RAM)",
       "required": false,
-      "value": "tiny"
+      "value": "base"
     },
     "USE_MODEL": {
       "description": "AI abuse model: true ke liye 2.5 GB+ RAM rakho",
       "required": false,
       "value": "false"
     },
+    "LANGUAGE_CODE": {
+      "description": "auto (sab bhasha), ya hi ya hi,en,ur",
+      "required": false,
+      "value": "auto"
+    },
+    "BUILTIN_WORDS": {
+      "description": "true: ready-made multi-language gaali list use karo",
+      "required": false,
+      "value": "true"
+    },
     "MODEL_LIMIT": {
       "description": "0 se 1 ke beech",
       "required": false,
       "value": "0.85"
+    },
+    "ASR_ENGINE": {
+      "description": "tinyasr ya whisper",
+      "required": false,
+      "value": "tinyasr"
+    },
+    "MAX_PACKS": {
+      "description": "RAM mein kitne language pack (har ek ~46 MB)",
+      "required": false,
+      "value": "6"
+    },
+    "ASR_THREADS": {
+      "description": "TinyASR threads",
+      "required": false,
+      "value": "2"
     }
   },
   "formation": {
