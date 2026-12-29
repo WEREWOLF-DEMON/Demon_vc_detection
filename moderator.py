@@ -68,30 +68,36 @@ async def set_mute(assistant, chat_id, peer, muted):
     """
     FIX: participant ko InputPeer mein convert karo.
     p.peer ek Peer object hai, InputPeer nahi.
-    get_input_entity() ko Peer object dena galat hai.
+    Pehle user_id nikalo, phir get_input_entity(user_id) call karo.
     """
     call = await get_call(assistant, chat_id)
     if not call:
         print(f"[{chat_id}] VC active nahi hai, mute nahi ho sakta")
         return False
-    
-    # Peer object se user_id nikalo, phir InputPeer resolve karo
+
+    # Peer object se user_id nikalo
     try:
         user_id = utils.get_peer_id(peer)
+    except Exception as e:
+        print(f"[{chat_id}] peer se user_id nikalne mein fail: {repr(e)}")
+        return False
+
+    # user_id se InputPeer resolve karo (Peer object seedhe mat pass karo)
+    try:
         input_peer = await assistant.get_input_entity(user_id)
     except Exception as e:
-        print(f"[{chat_id}] InputPeer resolve fail: {repr(e)}")
+        print(f"[{chat_id}] InputPeer resolve fail (user_id={user_id}): {repr(e)}")
         return False
-    
+
     try:
         await assistant(EditGroupCallParticipantRequest(
             call=call,
-            participant=input_peer,  # InputPeer pass karo, Peer nahi
+            participant=input_peer,  # InputPeer pass karo
             muted=muted,
         ))
         return True
     except Exception as e:
-        print(f"[{chat_id}] Mute API fail: {repr(e)}")
+        print(f"[{chat_id}] Mute API fail (user_id={user_id}): {repr(e)}")
         return False
 
 
@@ -105,8 +111,7 @@ async def unmute_user(assistant, chat_id, user_id):
             call=call, ids=[], sources=[], offset=offset, limit=100))
         for p in res.participants:
             if utils.get_peer_id(p.peer) == user_id:
-                ok = await set_mute(assistant, chat_id, p.peer, False)
-                return ok
+                return await set_mute(assistant, chat_id, p.peer, False)
         offset = res.next_offset
         if not offset or not res.participants:
             return False
@@ -132,12 +137,12 @@ async def mute_speaker(bot, assistant, chat_id, ssrc, reason):
                 "Gaali pakdi, par mute nahi kar sakta. Assistant ko admin banao "
                 "aur Manage Video Chats right do.")
         return
-    
+
     ok = await set_mute(assistant, chat_id, p.peer, True)
     if not ok:
         print(f"[{chat_id}] mute API call fail hua, user {user_id}")
         return
-    
+
     print(f"[{chat_id}] {user_id} ko mute kiya")
     await bot.send_message(
         chat_id,
