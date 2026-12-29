@@ -18,9 +18,10 @@ OWNER_ID = int(need("OWNER_ID"))
 STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")   # Telethon v1 wali
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()  # khali = free local Whisper
+STT_ENGINE = os.environ.get("STT_ENGINE", "g4f").strip().lower()  # g4f ya local
+G4F_PROVIDER = os.environ.get("G4F_PROVIDER", "Microsoft_Phi_4_Multimodal")
+G4F_MODEL = os.environ.get("G4F_MODEL", "")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "whisper-large-v3")
 LANGUAGE = os.environ.get("LANGUAGE_CODE", "hi").strip().lower()
 if LANGUAGE == "auto" or "," in LANGUAGE:
     LANGUAGE = ""                          # Groq khud pehchanega
