@@ -15,6 +15,7 @@ MAX_SECONDS = 5       # itni aawaz hone par check
 SILENCE = 0.8         # itni der chup = baat khatam
 MIN_SECONDS = 0.6
 LOUDNESS = 300        # isse dheemi aawaz = silence
+PADDING = 0.5         # aage-peeche chuppi, warna engine shuru ke shabd kho deta hai
 
 buffers = {}          # (chat_id, ssrc) -> [bytearray, last_voice_time]
 queue = asyncio.Queue(maxsize=20)
@@ -58,9 +59,10 @@ async def silence_watcher():
 def to_16k(data):
     audio = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768
     size = int(len(audio) * 16000 / RATE)
-    return np.interp(
+    audio = np.interp(
         np.linspace(0, len(audio), size, endpoint=False),
         np.arange(len(audio)), audio).astype(np.float32)
+    return np.pad(audio, int(16000 * PADDING))
 
 
 async def worker(bot, assistant):
