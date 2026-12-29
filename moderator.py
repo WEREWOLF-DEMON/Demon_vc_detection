@@ -65,12 +65,34 @@ async def can_manage_vc(assistant, chat_id):
 
 
 async def set_mute(assistant, chat_id, peer, muted):
+    """
+    FIX: participant ko InputPeer mein convert karo.
+    p.peer ek Peer object hai, InputPeer nahi.
+    get_input_entity() ko Peer object dena galat hai.
+    """
     call = await get_call(assistant, chat_id)
-    await assistant(EditGroupCallParticipantRequest(
-        call=call,
-        participant=await assistant.get_input_entity(peer),
-        muted=muted,
-    ))
+    if not call:
+        print(f"[{chat_id}] VC active nahi hai, mute nahi ho sakta")
+        return False
+    
+    # Peer object se user_id nikalo, phir InputPeer resolve karo
+    try:
+        user_id = utils.get_peer_id(peer)
+        input_peer = await assistant.get_input_entity(user_id)
+    except Exception as e:
+        print(f"[{chat_id}] InputPeer resolve fail: {repr(e)}")
+        return False
+    
+    try:
+        await assistant(EditGroupCallParticipantRequest(
+            call=call,
+            participant=input_peer,  # InputPeer pass karo, Peer nahi
+            muted=muted,
+        ))
+        return True
+    except Exception as e:
+        print(f"[{chat_id}] Mute API fail: {repr(e)}")
+        return False
 
 
 async def unmute_user(assistant, chat_id, user_id):
@@ -83,8 +105,8 @@ async def unmute_user(assistant, chat_id, user_id):
             call=call, ids=[], sources=[], offset=offset, limit=100))
         for p in res.participants:
             if utils.get_peer_id(p.peer) == user_id:
-                await set_mute(assistant, chat_id, p.peer, False)
-                return True
+                ok = await set_mute(assistant, chat_id, p.peer, False)
+                return ok
         offset = res.next_offset
         if not offset or not res.participants:
             return False
@@ -103,14 +125,19 @@ async def mute_speaker(bot, assistant, chat_id, ssrc, reason):
         return
     if not await can_manage_vc(assistant, chat_id):
         print(f"[{chat_id}] assistant ke paas Manage Video Chats right nahi hai")
-        if time.monotonic() - warned.get(chat_id, -600) >= 600:  # 10 min mein ek baar
+        if time.monotonic() - warned.get(chat_id, -600) >= 600:
             warned[chat_id] = time.monotonic()
             await bot.send_message(
                 chat_id,
                 "Gaali pakdi, par mute nahi kar sakta. Assistant ko admin banao "
                 "aur Manage Video Chats right do.")
         return
-    await set_mute(assistant, chat_id, p.peer, True)
+    
+    ok = await set_mute(assistant, chat_id, p.peer, True)
+    if not ok:
+        print(f"[{chat_id}] mute API call fail hua, user {user_id}")
+        return
+    
     print(f"[{chat_id}] {user_id} ko mute kiya")
     await bot.send_message(
         chat_id,
