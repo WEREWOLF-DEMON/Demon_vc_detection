@@ -1,5 +1,7 @@
 """Telegram VC mein participant ko mute / unmute karna."""
-from telethon import utils
+import time
+
+from telethon import Button, utils
 from telethon.errors import UserAlreadyParticipantError, UserNotParticipantError
 from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.functions.phone import (
@@ -12,6 +14,8 @@ from telethon.tl.functions.messages import (
 )
 
 from config import OWNER_ID
+
+warned = {}  # chat_id -> pichli warning ka time
 
 
 async def get_call(client, chat_id):
@@ -50,6 +54,16 @@ async def ensure_joined(bot, assistant, chat_id):
     await assistant.get_dialogs()
 
 
+async def can_manage_vc(assistant, chat_id):
+    """Iske bina Telegram sabke liye mute nahi karne deta."""
+    try:
+        perms = await assistant.get_permissions(chat_id, "me")
+    except Exception as e:
+        print("Permission check fail:", repr(e))
+        return False
+    return bool(perms.is_creator or (perms.is_admin and perms.manage_call))
+
+
 async def set_mute(assistant, chat_id, peer, muted):
     call = await get_call(assistant, chat_id)
     await assistant(EditGroupCallParticipantRequest(
@@ -78,15 +92,30 @@ async def unmute_user(assistant, chat_id, user_id):
 
 async def mute_speaker(bot, assistant, chat_id, ssrc, reason):
     p = await find_speaker(assistant, chat_id, ssrc)
-    if not p or p.muted:
+    if not p:
+        print(f"[{chat_id}] ssrc {ssrc} ka user nahi mila, mute nahi hua")
+        return
+    if p.muted:
         return
     user_id = utils.get_peer_id(p.peer)
     if p.is_self or user_id == OWNER_ID:
+        print(f"[{chat_id}] owner/assistant ko mute nahi karta")
+        return
+    if not await can_manage_vc(assistant, chat_id):
+        print(f"[{chat_id}] assistant ke paas Manage Video Chats right nahi hai")
+        if time.monotonic() - warned.get(chat_id, -600) >= 600:  # 10 min mein ek baar
+            warned[chat_id] = time.monotonic()
+            await bot.send_message(
+                chat_id,
+                "Gaali pakdi, par mute nahi kar sakta. Assistant ko admin banao "
+                "aur Manage Video Chats right do.")
         return
     await set_mute(assistant, chat_id, p.peer, True)
+    print(f"[{chat_id}] {user_id} ko mute kiya")
     await bot.send_message(
         chat_id,
         f'<a href="tg://user?id={user_id}">User</a> ko VC mein mute kiya '
-        f"({reason.split(':')[0]}). Admin reply karke /unmute kar sakte hain.",
+        f"({reason.split(':')[0]}). Admin neeche button se unmute kar sakte hain.",
         parse_mode="html",
+        buttons=[[Button.inline("Unmute", f"unmute:{user_id}".encode())]],
     )
