@@ -33,20 +33,20 @@
       "required": false,
       "value": "true"
     },
-    "GROQ_API_KEY": {
-      "description": "Khali chhodo = free local Whisper (2 GB+ RAM)",
-      "required": false,
-      "value": ""
-    },
-    "GROQ_MODEL": {
-      "description": "whisper-large-v3 (accurate) ya whisper-large-v3-turbo (sasta)",
-      "required": false,
-      "value": "whisper-large-v3"
-    },
     "WHISPER_MODEL": {
       "description": "base (tez) ya small (behtar Hindi, dheema). tiny bhi chalega",
       "required": false,
       "value": "base"
+    },
+    "STT_ENGINE": {
+      "description": "g4f (fail ho to local) ya local (Hindi ke liye behtar)",
+      "required": false,
+      "value": "g4f"
+    },
+    "G4F_PROVIDER": {
+      "description": "g4f ka audio provider",
+      "required": false,
+      "value": "Microsoft_Phi_4_Multimodal"
     }
   },
   "formation": {
