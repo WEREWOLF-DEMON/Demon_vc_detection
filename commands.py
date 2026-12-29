@@ -14,7 +14,7 @@ Main voice chat mein gaali dene wale ko mute karta hoon.
 
 /join - assistant ko VC mein bulao (owner)
 /leave - VC chhodo (admin)
-/unmute - user ke message par reply (admin)
+/unmute - user ke message ya mute notice par reply (admin)
 /addword word1, word2 - words add (owner)
 /delword word1, word2 - words hatao (owner)
 /words - list text file mein (owner)
@@ -33,6 +33,23 @@ async def is_admin(bot, event):
         return perms.is_admin
     except Exception:
         return False
+
+
+async def unmute_target(bot, event, arg):
+    """Kise unmute karna hai: ID, mute notice ka button, ya reply wala user."""
+    if arg.lstrip("-").isdigit():
+        return int(arg)
+    msg = await event.get_reply_message()
+    if not msg:
+        return None
+    if msg.sender_id == (await bot.get_me()).id:
+        for row in msg.buttons or []:
+            for button in row:
+                data = button.data or b""
+                if data.startswith(b"unmute:"):
+                    return int(data.split(b":")[1])
+        return None
+    return msg.sender_id
 
 
 def register(bot, assistant, calls, bot_username):
@@ -78,7 +95,12 @@ def register(bot, assistant, calls, bot_username):
                 await event.reply("VC chhod diya.")
             elif cmd == "status":
                 me = await assistant.get_me()
-                await event.reply(f"Assistant: {me.first_name}\nID: {me.id}")
+                right = await moderator.can_manage_vc(assistant, event.chat_id)
+                await event.reply(
+                    f"Assistant: {me.first_name}\nID: {me.id}\n"
+                    f"Manage Video Chats: {'haan' if right else 'NAHI'}\n"
+                    f"Words: {len(words.words)} custom, "
+                    f"{sum(map(len, words.builtin.values()))} built-in")
             elif cmd in ("addword", "delword"):
                 if not arg:
                     await event.reply(f"Aise likho: /{cmd} word1, word2")
@@ -104,13 +126,26 @@ def register(bot, assistant, calls, bot_username):
                 if event.is_group:
                     await event.reply("List private message mein bhej di.")
             elif cmd == "unmute":
-                msg = await event.get_reply_message()
-                if not msg:
-                    await event.reply("Us user ke message par reply karo.")
+                user_id = await unmute_target(bot, event, arg)
+                if not user_id:
+                    await event.reply("User ke message ya mute notice par reply karo.")
                     return
-                ok = await moderator.unmute_user(
-                    assistant, event.chat_id, msg.sender_id)
+                ok = await moderator.unmute_user(assistant, event.chat_id, user_id)
                 await event.reply(
                     "Unmute kar diya." if ok else "User VC mein nahi mila.")
         except Exception as e:
             await event.respond(f"Error: {e}")
+
+    @bot.on(events.CallbackQuery(pattern=rb"^unmute:(-?\d+)$"))
+    async def unmute_button(event):
+        if not await is_admin(bot, event):
+            await event.answer("Sirf admin unmute kar sakte hain.", alert=True)
+            return
+        try:
+            user_id = int(event.pattern_match.group(1))
+            ok = await moderator.unmute_user(assistant, event.chat_id, user_id)
+            await event.answer(
+                "Unmute kar diya." if ok else "User VC mein nahi mila.", alert=True)
+        except Exception as e:
+            print("Unmute error:", repr(e))
+            await event.answer(f"Error: {e}"[:190], alert=True)
