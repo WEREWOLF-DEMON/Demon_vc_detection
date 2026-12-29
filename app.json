@@ -23,45 +23,30 @@
       "description": "Assistant ki Telethon v1 string session",
       "required": true
     },
-    "WHISPER_MODEL": {
-      "description": "tiny, base ya small (bade model ko zyada RAM)",
-      "required": false,
-      "value": "base"
-    },
-    "USE_MODEL": {
-      "description": "AI abuse model: true ke liye 2.5 GB+ RAM rakho",
-      "required": false,
-      "value": "false"
-    },
     "LANGUAGE_CODE": {
-      "description": "auto (sab bhasha), ya hi ya hi,en,ur",
+      "description": "hi (Hindi/Hinglish), en, ya auto",
       "required": false,
-      "value": "auto"
+      "value": "hi"
     },
     "BUILTIN_WORDS": {
       "description": "true: ready-made multi-language gaali list use karo",
       "required": false,
       "value": "true"
     },
-    "MODEL_LIMIT": {
-      "description": "0 se 1 ke beech",
+    "GROQ_API_KEY": {
+      "description": "Khali chhodo = free local Whisper (2 GB+ RAM)",
       "required": false,
-      "value": "0.85"
+      "value": ""
     },
-    "ASR_ENGINE": {
-      "description": "tinyasr ya whisper",
+    "GROQ_MODEL": {
+      "description": "whisper-large-v3 (accurate) ya whisper-large-v3-turbo (sasta)",
       "required": false,
-      "value": "tinyasr"
+      "value": "whisper-large-v3"
     },
-    "MAX_PACKS": {
-      "description": "RAM mein kitne language pack (har ek ~46 MB)",
+    "WHISPER_MODEL": {
+      "description": "base (tez) ya small (behtar Hindi, dheema). tiny bhi chalega",
       "required": false,
-      "value": "6"
-    },
-    "ASR_THREADS": {
-      "description": "TinyASR threads",
-      "required": false,
-      "value": "2"
+      "value": "base"
     }
   },
   "formation": {
