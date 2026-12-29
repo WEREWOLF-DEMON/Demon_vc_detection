@@ -18,17 +18,12 @@ OWNER_ID = int(need("OWNER_ID"))
 STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")   # Telethon v1 wali
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()  # khali = free local Whisper
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
-LANGUAGE = os.environ.get("LANGUAGE_CODE", "auto").strip().lower()  # auto ya hi, en, ur...
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "whisper-large-v3")
+LANGUAGE = os.environ.get("LANGUAGE_CODE", "hi").strip().lower()
+if LANGUAGE == "auto" or "," in LANGUAGE:
+    LANGUAGE = ""                          # Groq khud pehchanega
 BUILTIN_WORDS = os.environ.get("BUILTIN_WORDS", "true").lower() == "true"
 BUILTIN_DIR = "badwords"
-USE_MODEL = os.environ.get("USE_MODEL", "false").lower() == "true"
-ABUSE_MODEL = os.environ.get(
-    "ABUSE_MODEL", "Hate-speech-CNERG/indic-abusive-allInOne-MuRIL")
-MODEL_LIMIT = float(os.environ.get("MODEL_LIMIT", "0.85"))
-WORDS_FILE = "words.txt"
-
-ASR_ENGINE = os.environ.get("ASR_ENGINE", "tinyasr").strip().lower()  # tinyasr ya whisper
-ASR_DIR = "asr"
-ASR_THREADS = int(os.environ.get("ASR_THREADS", "2"))
-MAX_PACKS = max(1, int(os.environ.get("MAX_PACKS", "6")))  # har pack ~46 MB RAM
+WORDS_FILE = os.environ.get("WORDS_FILE", "words.txt")
