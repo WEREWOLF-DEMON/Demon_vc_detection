@@ -18,13 +18,10 @@ OWNER_ID = int(need("OWNER_ID"))
 STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")   # Telethon v1 wali
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
-STT_ENGINE = os.environ.get("STT_ENGINE", "local").strip().lower()  # local (default) ya g4f
-G4F_PROVIDER = os.environ.get("G4F_PROVIDER", "Microsoft_Phi_4_Multimodal")
-G4F_MODEL = os.environ.get("G4F_MODEL", "")
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
-LANGUAGE = os.environ.get("LANGUAGE_CODE", "hi").strip().lower()
-if LANGUAGE == "auto" or "," in LANGUAGE:
-    LANGUAGE = ""                          # Groq khud pehchanega
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
+# Har aawaz pehle Hindi mein, gaali na mile to agli bhasha mein check hoti hai
+LANGUAGES = [x.strip() for x in os.environ.get("LANGUAGES", "hi,en").lower().split(",")
+             if x.strip() and x.strip() != "auto"] or ["hi", "en"]
 BUILTIN_WORDS = os.environ.get("BUILTIN_WORDS", "true").lower() == "true"
 BUILTIN_DIR = "badwords"
 WORDS_FILE = os.environ.get("WORDS_FILE", "words.txt")
