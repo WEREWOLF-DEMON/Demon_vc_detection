@@ -116,6 +116,7 @@ async def join(message: Message, bot: Bot, assistant, calls):
         return
     chat_id = message.chat.id
     try:
+        await moderator.ensure_connected(assistant)
         await moderator.ensure_joined(bot, assistant, chat_id)
         if not await moderator.can_manage_vc(assistant, chat_id):
             me = await assistant.get_me()
@@ -136,16 +137,16 @@ async def join(message: Message, bot: Bot, assistant, calls):
             f"{ui.e('mic')} <b>VC Guard chalu!</b>\n"
             "Dhyan de: gaali rokne ke liye VC ki aawaz automatic check ho rahi hai."))
     except Exception as error:
-        await message.reply(
-            f"Join nahi hua: {html.escape(str(error))}\n"
-            "Mujhe admin banao (Invite Users ke saath).")
+        print("Join error:", repr(error))
+        await message.reply(f"Join nahi hua: {html.escape(str(error))}")
 
 
 @router.message(Command("leave"), GROUP)
-async def leave(message: Message, bot: Bot, calls):
+async def leave(message: Message, bot: Bot, assistant, calls):
     if not await is_admin(bot, message):
         return
     try:
+        await moderator.ensure_connected(assistant)
         await calls.leave_call(message.chat.id)
         await message.reply("VC chhod diya.")
     except Exception as error:
