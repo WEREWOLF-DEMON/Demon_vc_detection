@@ -1,10 +1,14 @@
-"""Saari details Heroku ke Config Vars se aati hain. Yahan kuch mat likho."""
+"""CONFIG: secrets Heroku Config Vars se, design ki cheezein yahin badlo."""
 import os
 import sys
 
 
+def env(name, default=""):
+    return os.environ.get(name, "").strip() or default
+
+
 def need(name):
-    value = os.environ.get(name, "").strip()
+    value = env(name)
     if not value:
         sys.exit(f"Config var {name} khali hai. Heroku Settings mein bharo.")
     return value
@@ -14,13 +18,26 @@ API_ID = int(need("API_ID"))
 API_HASH = need("API_HASH")
 BOT_TOKEN = need("BOT_TOKEN")
 OWNER_ID = int(need("OWNER_ID"))
-# Copy-paste mein aaye quotes / space / nayi line hata do
-STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")   # Telethon v1 wali
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
+STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")  # Telethon v1
+MONGO_URL = need("MONGO_URL")              # mongodb+srv://...
+LOG_GROUP_ID = int(env("LOG_GROUP_ID", "0"))
 
-LANGUAGES = [x.strip() for x in os.environ.get("LANGUAGES", "hi,en").lower().split(",")
+# ---------------- LINKS / MEDIA ----------------
+CHANNEL_URL = env("CHANNEL_URL", "https://t.me/WerewolfDemonUpdate")   # apna channel
+GROUP_URL = env("GROUP_URL", "https://t.me/DemonxWorld")       # apna group
+START_VIDEO = env("START_VIDEO", "https://files.catbox.moe/34ja05.mp4")
+# Sticker: file_id (/stickerid se), .webp/.tgs link, ya file ka path. Khali = nahi
+START_STICKER = env("START_STICKER", "")
+
+# ---------- PREMIUM EMOJI ID (/emojiid se nikalo) ----------
+# Bot owner ke paas Telegram Premium hona chahiye. Khali = normal emoji.
+EMOJI = {name: env(f"EMOJI_{name.upper()}", "") for name in (
+    "fire", "shield", "mic", "mute", "crown", "star", "bell", "channel",
+    "group", "help", "add")}
+
+# ---------------- SPEECH ----------------
+LANGUAGES = [x.strip() for x in env("LANGUAGES", "hi,en").lower().split(",")
              if x.strip() and x.strip() != "auto"] or ["hi", "en"]
-ASR_WORKERS = max(1, int(os.environ.get("ASR_WORKERS", "2")))
-BUILTIN_WORDS = os.environ.get("BUILTIN_WORDS", "true").lower() == "true"
+ASR_WORKERS = max(1, int(env("ASR_WORKERS", "2")))
+BUILTIN_WORDS = env("BUILTIN_WORDS", "true").lower() == "true"
 BUILTIN_DIR = "badwords"
-WORDS_FILE = os.environ.get("WORDS_FILE", "words.txt")
