@@ -1,5 +1,5 @@
 telethon>=1.40,<2
 py-tgcalls>=3.0,<4
+aiogram>=3.25,<4
+pymongo>=4.9,<5
 numpy
-psycopg[binary]
-faster-whisper
