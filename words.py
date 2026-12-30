@@ -137,6 +137,21 @@ def remove(raw):
     return old
 
 
+# Whisper in gaaliyon ko kai tarah se likhta hai
+EXTRA_ROMAN = [
+    "madarchod", "madharchod", "madhachod", "madharcho", "maderchod", "motherchod",
+    "mahadhar chod", "behenchod", "bhenchod", "bhosdike", "bhosadike", "bsdk",
+    "chutiya", "chutiye", "randi", "randhi", "rundi", "gandu", "lauda", "lavda",
+    "maa ki chut", "ma ki chut", "maa ki chot", "maa ki chhot", "maa ki chyoth",
+    "magar chodo", "مادرچود", "رنڈی",
+]
+
+
+def sound(word):
+    """skeleton, aur dh/th/bh jaise 'h' ka farak bhi hatao."""
+    return re.sub(r"(?<=[dtbgkj])h", "", skeleton(word)).replace("chh", "ch")
+
+
 def match(text):
     """Pehli mili gaali return karo, warna None. Custom, Hindi, English hamesha."""
     cleaned = clean(text)
@@ -145,17 +160,19 @@ def match(text):
     for w in (*words, *hindi, *builtin.get("en", ())):
         if f" {w} " in padded or (len(w) > 1 and NO_SPACE.search(w) and w in cleaned):
             return w
-    # Hindi <-> Roman: sirf tab jab word aur text ki lipi alag ho
+    # Milti-julti spelling aur Hindi <-> Roman
     tokens = cleaned.split()
-    for w in (*words, *hindi):
-        target = [skeleton(t) for t in w.split()]
+    heard = [sound(t) for t in tokens]
+    for w in (*words, *EXTRA_ROMAN, *hindi):
+        target = [sound(t) for t in w.split()]
         size = len(target)
-        if len("".join(target)) < 4:
-            continue
-        dev = bool(DEVANAGARI.search(w))
         for i in range(len(tokens) - size + 1):
-            part = tokens[i:i + size]
-            if (bool(DEVANAGARI.search(" ".join(part))) != dev
-                    and [skeleton(t) for t in part] == target):
+            if heard[i:i + size] != target:
+                continue
+            part = " ".join(tokens[i:i + size])
+            other_script = bool(DEVANAGARI.search(part)) != bool(DEVANAGARI.search(w))
+            # chhote words par dheel nahi, warna sahi baat par mute hoga
+            if part == w or len("".join(target)) >= 5 or (
+                    other_script and len("".join(target)) >= 4):
                 return w
     return None
