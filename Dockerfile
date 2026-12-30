@@ -27,5 +27,5 @@ COPY --from=asr /asr ./asr
 # Kai bhashaon ki gaali list (LDNOOBW, CC BY 4.0)
 RUN python get_words.py
 # build_asr_map ko config chahiye, isliye sirf is step ke liye dummy values
-RUN API_ID=1 API_HASH=x BOT_TOKEN=x OWNER_ID=1 STRING_SESSION=x python build_asr_map.py
+RUN API_ID=1 API_HASH=x BOT_TOKEN=x OWNER_ID=1 STRING_SESSION=x MONGO_URL=x python build_asr_map.py
 CMD ["python", "-u", "main.py"]
