@@ -1,6 +1,7 @@
 """VC ki aawaz chhote tukdon mein jama karke detector ko bhejna."""
 import asyncio
 import time
+from collections import OrderedDict
 
 import numpy as np
 from pytgcalls import filters
@@ -8,6 +9,7 @@ from pytgcalls.types import Device, Direction
 
 import detector
 import moderator
+from config import ASR_WORKERS
 
 RATE = 24000          # AudioQuality.LOW = 24 kHz mono
 MAX_SECONDS = 2.5     # lagataar bolne par itni der mein check
@@ -17,7 +19,11 @@ MIN_SECONDS = 0.35    # chhoti gaali bhi pakdo
 LOUDNESS = 250        # isse dheemi aawaz = silence
 
 buffers = {}          # (chat_id, ssrc) -> [bytearray, last_voice_time, nayi_aawaz]
-queue = asyncio.Queue(maxsize=12)
+pending = OrderedDict()   # har speaker ki ek hi jagah: key -> [aawaz, time]
+ready = asyncio.Event()
+MAX_PENDING = 6       # ek speaker ki itne second se zyada aawaz jama nahi
+STALE = 8             # isse purani aawaz chhod do
+dropped = 0
 
 
 def seconds(n):
@@ -25,9 +31,12 @@ def seconds(n):
 
 
 def send(key, data):
-    if queue.full():
-        queue.get_nowait()          # purana chhodo, taaza aawaz zaroori hai
-    queue.put_nowait((key, bytes(data), time.monotonic()))
+    """Baari wahi rehti hai, isliye zyada bolne wala doosron ko nahi rokta."""
+    item = pending.setdefault(key, [bytearray(), 0])
+    item[0].extend(data)
+    del item[0][:-seconds(MAX_PENDING)]
+    item[1] = time.monotonic()
+    ready.set()
 
 
 def register(calls):
@@ -75,30 +84,46 @@ def to_16k(data):
     return np.pad(audio, 3200)          # 0.2 s chuppi
 
 
-async def handle(bot, assistant, limit, key, data, queued):
-    chat_id, ssrc = key
+async def next_job():
+    global dropped
+    while True:
+        while not pending:
+            ready.clear()
+            await ready.wait()
+        key, (data, queued) = pending.popitem(last=False)
+        if time.monotonic() - queued <= STALE:
+            return key, bytes(data), queued
+        dropped += 1
+        print(f"Load zyada: {dropped} tukde chhoote, bada dyno lo")
+
+
+async def mute(bot, assistant, key, reason):
     try:
-        text, reason = await detector.check(to_16k(data))
-        if text:
-            print(f"[{chat_id}] {ssrc}: {text} -> {reason or 'ok'} "
-                  f"({time.monotonic() - queued:.1f}s)")
-        if reason:
-            await moderator.mute_speaker(bot, assistant, chat_id, ssrc, reason)
+        await moderator.mute_speaker(bot, assistant, *key, reason)
     except Exception as e:
-        print("Error:", repr(e))
-    finally:
-        limit.release()
+        print("Mute error:", repr(e))
+
+
+async def runner(bot, assistant, tasks):
+    while True:
+        key, data, queued = await next_job()
+        try:
+            busy = len(pending) > ASR_WORKERS
+            text, reason = await detector.check(to_16k(data), busy)
+            if text:
+                print(f"[{key[0]}] {key[1]}: {text} -> {reason or 'ok'} "
+                      f"({time.monotonic() - queued:.1f}s, line: {len(pending)})")
+            if reason:          # mute alag chale, sunna na ruke
+                task = asyncio.create_task(mute(bot, assistant, key, reason))
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+        except Exception as e:
+            print("Error:", repr(e))
 
 
 async def worker(bot, assistant):
     moderator.setup(assistant)
-    print("listener.py v2 chalu")
-    limit = asyncio.Semaphore(4)
-    running = set()
-    while True:
-        await limit.acquire()
-        key, data, queued = await queue.get()
-        task = asyncio.create_task(
-            handle(bot, assistant, limit, key, data, queued))
-        running.add(task)
-        task.add_done_callback(running.discard)
+    print("listener.py v5 chalu")
+    tasks = set()
+    await asyncio.gather(
+        *(runner(bot, assistant, tasks) for _ in range(ASR_WORKERS)))
