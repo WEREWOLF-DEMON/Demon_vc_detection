@@ -12,6 +12,7 @@ from pytgcalls.types import Device, Direction
 
 import detector
 import moderator
+from aiogram.types import BufferedInputFile
 from config import ASR_WORKERS, OWNER_ID
 
 RATE = 24000          # AudioQuality.LOW = 24 kHz mono
@@ -117,10 +118,9 @@ async def send_debug(bot, data):
         w.setsampwidth(2)
         w.setframerate(16000)
         w.writeframes((np.clip(to_16k(data), -1, 1) * 32767).astype(np.int16).tobytes())
-    buf.seek(0)
-    buf.name = "bot_ne_suna.wav"
     try:
-        await bot.send_file(OWNER_ID, buf)
+        await bot.send_document(
+            OWNER_ID, BufferedInputFile(buf.getvalue(), "bot_ne_suna.wav"))
     except Exception as e:
         print("Debug audio nahi gaya (bot ko /start karo):", repr(e))
 
@@ -170,7 +170,7 @@ async def runner(bot, assistant, tasks):
 
 async def worker(bot, assistant):
     moderator.setup(assistant)
-    print("listener.py v6 chalu")
+    print("listener.py v7 chalu")
     tasks = set()
     await asyncio.gather(
         *(runner(bot, assistant, tasks) for _ in range(ASR_WORKERS)))
