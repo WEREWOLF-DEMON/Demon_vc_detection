@@ -28,15 +28,15 @@
       "required": false,
       "value": "true"
     },
-    "WHISPER_MODEL": {
-      "description": "base (tez) ya small (behtar Hindi, dheema). tiny bhi chalega",
-      "required": false,
-      "value": "small"
-    },
     "LANGUAGES": {
-      "description": "Kis bhasha mein sunna hai, kram se",
+      "description": "Bhasha kram se, jaise hi,en ya hi,en,bn",
       "required": false,
       "value": "hi,en"
+    },
+    "ASR_WORKERS": {
+      "description": "Ek saath kitni aawaz process ho (CPU aur RAM ke hisaab se)",
+      "required": false,
+      "value": "2"
     }
   },
   "formation": {
