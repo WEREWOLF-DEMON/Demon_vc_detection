@@ -1,5 +1,6 @@
 """Gaali words ki list: add, remove, save aur match."""
 import os
+from difflib import SequenceMatcher
 import re
 import unicodedata
 
@@ -152,7 +153,28 @@ def sound(word):
     return re.sub(r"(?<=[dtbgkj])h", "", skeleton(word)).replace("chh", "ch")
 
 
-def match(text):
+# Speech model inhe aise galat likhta hai (log se liye gaye)
+MISHEARD = ["माधव चौदह", "माधव चौद", "रंगी के बचे", "रंगी के बच्चे", "रंगी के बच्चों"]
+# In par mute nahi karna (Heroku Config Var IGNORE_WORDS se badal sakte ho)
+IGNORE = {clean(w) for w in os.environ.get("IGNORE_WORDS", "dm").split(",") if clean(w)}
+# Lambi gaaliyan thodi bigdi hon tab bhi pakdo
+STRONG = ["madarchod", "behenchod", "bhosdike"]
+
+
+def close_match(tokens):
+    """1-3 shabd jodkar STRONG gaali se milao (माँ धरचो -> madarchod)."""
+    heard = [sound(t) for t in tokens]
+    for word in STRONG:
+        target = sound(word)
+        for size in (1, 2, 3):
+            for i in range(len(heard) - size + 1):
+                part = "".join(heard[i:i + size])
+                if SequenceMatcher(None, part, target).ratio() >= 0.84:
+                    return word
+    return None
+
+
+def find(text):
     """Pehli mili gaali return karo, warna None. Custom, Hindi, English hamesha."""
     cleaned = clean(text)
     padded = f" {cleaned} "
@@ -176,3 +198,15 @@ def match(text):
                     other_script and len("".join(target)) >= 4):
                 return w
     return None
+
+
+def match(text):
+    """Gaali mili to wo word, warna None."""
+    cleaned = " ".join(t for t in clean(text).split() if t not in IGNORE)
+    if not cleaned:
+        return None
+    padded = f" {cleaned} "
+    for phrase in MISHEARD:
+        if f" {clean(phrase)} " in padded:
+            return phrase
+    return find(cleaned) or close_match(cleaned.split())
