@@ -18,10 +18,9 @@ OWNER_ID = int(need("OWNER_ID"))
 STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")   # Telethon v1 wali
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
-# Har aawaz pehle Hindi mein, gaali na mile to agli bhasha mein check hoti hai
 LANGUAGES = [x.strip() for x in os.environ.get("LANGUAGES", "hi,en").lower().split(",")
              if x.strip() and x.strip() != "auto"] or ["hi", "en"]
+ASR_WORKERS = max(1, int(os.environ.get("ASR_WORKERS", "2")))
 BUILTIN_WORDS = os.environ.get("BUILTIN_WORDS", "true").lower() == "true"
 BUILTIN_DIR = "badwords"
 WORDS_FILE = os.environ.get("WORDS_FILE", "words.txt")
