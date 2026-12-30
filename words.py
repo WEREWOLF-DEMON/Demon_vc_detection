@@ -6,15 +6,19 @@ import unicodedata
 from config import BUILTIN_DIR, BUILTIN_WORDS, DATABASE_URL, WORDS_FILE
 
 PUNCT = re.compile(r"[.,!?;:\"'`()\[\]{}<>*@#|/\\_\-।॥…“”‘’]+")
-HINDI_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hindi_words.txt")
-# Hindi bolne par bhasha kabhi ur/mr pehchani jaati hai
-USE_HINDI = {"hi", "ur", "mr"}
-# In bhashaon mein beech mein English gaali bhi boli jaati hai
-MIX_ENGLISH = {"hi", "ur", "mr", "bn", "pa", "gu", "ta", "te", "kn", "ml", "or", "as"}
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Dono naam chalenge
+HINDI_FILES = ["hindi_words.txt", "Hindi words.TXT"]
+# Hindi mode mein Whisper English gaali ko Devanagari mein likhta hai
+EXTRA_HINDI = {"फक", "फक यू", "फकिंग", "फक ऑफ", "मदरफकर", "बिच", "रंडी", "रंडि"}
 # In lipiyon mein words ke beech space nahi hota
 NO_SPACE = re.compile(r"[\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff]")
-ALIASES = {"tl": "fil", "nb": "no", "nn": "no", "yue": "zh"}
+DEVANAGARI = re.compile(r"[\u0900-\u097f]")
 
+CONS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह",
+    "k kh g gh n ch chh j jh n t th d dh n t th d dh n p f b bh m y r l v sh sh s h".split()))
+VOWELS = dict(zip("अआइईउऊएऐओऔऋ", "a aa i ee u oo e ai o au ri".split()))
+MATRAS = dict(zip("ािीुूेैोौृॉ", "aa i ee u oo e ai o au ri o".split()))
 
 def clean(text):
     text = unicodedata.normalize("NFD", text.casefold())
@@ -22,6 +26,44 @@ def clean(text):
     text = re.sub("[\u093c\u200b-\u200d\ufeff]", "", text).replace("\u0901", "\u0902")
     text = unicodedata.normalize("NFC", text)
     return " ".join(PUNCT.sub(" ", text).split())
+
+
+def romanize(word):
+    """Devanagari word -> mota-mota Roman (रंडी -> randi)."""
+    out = []                      # "@" = chhupa hua 'a'
+    for i, ch in enumerate(word):
+        if ch in CONS:
+            out.append(CONS[ch])
+            nxt = word[i + 1:i + 2]
+            if nxt not in MATRAS and nxt != "\u094d":
+                out.append("@")
+        elif ch in MATRAS:
+            out.append(MATRAS[ch])
+        elif ch in VOWELS:
+            out.append(VOWELS[ch])
+        elif ch == "\u0902":
+            out.append("n")
+        elif ch != "\u094d":
+            out.append(ch)
+    if len(out) > 2 and out[-1] == "@":
+        out.pop()
+    vowel = set(VOWELS.values()) | set(MATRAS.values()) | {"@"}
+    cons = set(CONS.values())
+    for i in range(len(out) - 3, 1, -1):     # beech ka 'a' hatao
+        if (out[i] == "@" and out[i - 1] in cons and out[i - 2] in vowel
+                and out[i + 1] in cons and out[i + 2] in vowel):
+            del out[i]
+    return "".join(out).replace("@", "a")
+
+
+def skeleton(word):
+    """Alag-alag spelling ko ek jaisa banao."""
+    if DEVANAGARI.search(word):
+        word = romanize(word)
+    for old, new in (("aa", "a"), ("ee", "i"), ("oo", "u"),
+                     ("w", "v"), ("z", "j"), ("ph", "f")):
+        word = word.replace(old, new)
+    return re.sub(r"(.)\1+", r"\1", word)
 
 
 def read_list(path):
@@ -39,7 +81,10 @@ def load_builtin():
     if os.path.isdir(BUILTIN_DIR):
         for name in os.listdir(BUILTIN_DIR):
             lists[name] = read_list(os.path.join(BUILTIN_DIR, name))
-    lists["hi"] = lists.get("hi", set()) | read_list(HINDI_FILE)
+    hindi = lists.get("hi", set()) | {clean(x) for x in EXTRA_HINDI}
+    for name in HINDI_FILES:
+        hindi |= read_list(os.path.join(HERE, name))
+    lists["hi"] = hindi
     return lists
 
 
@@ -92,26 +137,25 @@ def remove(raw):
     return old
 
 
-def lists_for(lang):
-    """Is bhasha ke liye kaunsi lists check karni hain."""
-    if not lang:
-        langs = ["en", "hi"]
-    else:
-        lang = ALIASES.get(lang, lang)
-        langs = [lang]
-        if lang in USE_HINDI:
-            langs.append("hi")
-        if lang in MIX_ENGLISH:
-            langs.append("en")
-    return [words] + [builtin[c] for c in dict.fromkeys(langs) if c in builtin]
-
-
-def match(text, lang=None):
-    """Pehli mili gaali return karo, warna None."""
+def match(text):
+    """Pehli mili gaali return karo, warna None. Custom, Hindi, English hamesha."""
     cleaned = clean(text)
     padded = f" {cleaned} "
-    for group in lists_for(lang):
-        for w in group:
-            if f" {w} " in padded or (len(w) > 1 and NO_SPACE.search(w) and w in cleaned):
+    hindi = builtin.get("hi", set())
+    for w in (*words, *hindi, *builtin.get("en", ())):
+        if f" {w} " in padded or (len(w) > 1 and NO_SPACE.search(w) and w in cleaned):
+            return w
+    # Hindi <-> Roman: sirf tab jab word aur text ki lipi alag ho
+    tokens = cleaned.split()
+    for w in (*words, *hindi):
+        target = [skeleton(t) for t in w.split()]
+        size = len(target)
+        if len("".join(target)) < 4:
+            continue
+        dev = bool(DEVANAGARI.search(w))
+        for i in range(len(tokens) - size + 1):
+            part = tokens[i:i + size]
+            if (bool(DEVANAGARI.search(" ".join(part))) != dev
+                    and [skeleton(t) for t in part] == target):
                 return w
     return None
