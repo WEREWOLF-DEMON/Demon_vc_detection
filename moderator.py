@@ -14,6 +14,21 @@ import ui
 
 calls_cache, speakers, muted_at, warned, tasks = {}, {}, {}, {}, set()
 _assistant = None
+_connect_lock = asyncio.Lock()
+
+
+async def ensure_connected(assistant):
+    """Assistant ka connection toot gaya ho to dobara jodo."""
+    async with _connect_lock:                # ek saath do baar connect na ho
+        if assistant.is_connected():
+            return
+        print("Assistant disconnected hai, dobara connect kar raha hoon...")
+        await assistant.connect()
+        if await assistant.get_me() is None:
+            await assistant.disconnect()
+            raise RuntimeError("STRING_SESSION expire ho gayi, nayi banao.")
+        calls_cache.clear()
+        print("Assistant dobara connect ho gaya.")
 
 
 def setup(assistant):
