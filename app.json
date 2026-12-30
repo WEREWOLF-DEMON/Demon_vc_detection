@@ -1,42 +1,116 @@
 {
-  "name": "VC Moderator Bot",
-  "description": "Telegram VC mein gaali dene wale ko mute karne wala bot",
+  "name": "Gali Guard Bot",
+  "description": "VC aur chat mein gaali par mute",
   "stack": "container",
   "env": {
     "API_ID": {
-      "description": "my.telegram.org se API ID",
+      "description": "my.telegram.org",
       "required": true
     },
     "API_HASH": {
-      "description": "my.telegram.org se API Hash",
+      "description": "my.telegram.org",
       "required": true
     },
     "BOT_TOKEN": {
-      "description": "@BotFather se bot token",
+      "description": "@BotFather",
       "required": true
     },
     "OWNER_ID": {
-      "description": "Aapke main account ki numeric ID",
+      "description": "Aapki numeric ID",
       "required": true
     },
     "STRING_SESSION": {
-      "description": "Assistant ki Telethon v1 string session",
+      "description": "Assistant ki Telethon v1 string",
       "required": true
     },
-    "BUILTIN_WORDS": {
-      "description": "true: ready-made multi-language gaali list use karo",
+    "MONGO_URL": {
+      "description": "MongoDB connection link",
+      "required": true
+    },
+    "LOG_GROUP_ID": {
+      "description": "Log group ID (-100...)",
       "required": false,
-      "value": "true"
+      "value": ""
+    },
+    "CHANNEL_URL": {
+      "description": "Channel link",
+      "required": false,
+      "value": ""
+    },
+    "GROUP_URL": {
+      "description": "Group link",
+      "required": false,
+      "value": ""
+    },
+    "START_STICKER": {
+      "description": "Sticker file_id ya link",
+      "required": false,
+      "value": ""
     },
     "LANGUAGES": {
-      "description": "Bhasha kram se, jaise hi,en ya hi,en,bn",
+      "description": "hi,en",
       "required": false,
       "value": "hi,en"
     },
     "ASR_WORKERS": {
-      "description": "Ek saath kitni aawaz process ho (CPU aur RAM ke hisaab se)",
+      "description": "Parallel aawaz",
       "required": false,
       "value": "2"
+    },
+    "EMOJI_FIRE": {
+      "description": "Premium emoji ID: fire",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_SHIELD": {
+      "description": "Premium emoji ID: shield",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_MIC": {
+      "description": "Premium emoji ID: mic",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_MUTE": {
+      "description": "Premium emoji ID: mute",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_CROWN": {
+      "description": "Premium emoji ID: crown",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_STAR": {
+      "description": "Premium emoji ID: star",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_BELL": {
+      "description": "Premium emoji ID: bell",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_CHANNEL": {
+      "description": "Premium emoji ID: channel",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_GROUP": {
+      "description": "Premium emoji ID: group",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_HELP": {
+      "description": "Premium emoji ID: help",
+      "required": false,
+      "value": ""
+    },
+    "EMOJI_ADD": {
+      "description": "Premium emoji ID: add",
+      "required": false,
+      "value": ""
     }
   },
   "formation": {
@@ -44,10 +118,5 @@
       "quantity": 1,
       "size": "standard-2x"
     }
-  },
-  "addons": [
-    {
-      "plan": "heroku-postgresql:essential-0"
-    }
-  ]
+  }
 }
