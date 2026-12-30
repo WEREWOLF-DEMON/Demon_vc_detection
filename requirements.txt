@@ -3,4 +3,3 @@ py-tgcalls>=3.0,<4
 numpy
 psycopg[binary]
 faster-whisper
-g4f
