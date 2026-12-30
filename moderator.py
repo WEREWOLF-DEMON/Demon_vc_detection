@@ -1,4 +1,5 @@
 """Telegram VC mein participant ko mute / unmute karna."""
+import asyncio
 import time
 
 from telethon import Button, utils
@@ -15,16 +16,44 @@ from telethon.tl.functions.messages import (
 
 from config import OWNER_ID
 
-warned = {}  # chat_id -> pichli warning ka time
+warned = {}     # chat_id -> pichli warning ka time
+calls_cache = {}   # chat_id -> (time, call)
+speakers = {}      # (chat_id, ssrc) -> participant
+rights = {}        # chat_id -> (time, bool)
+muted_at = {}      # (chat_id, user_id) -> time
+tasks = set()
+_assistant = None
+
+
+def setup(assistant):
+    global _assistant
+    _assistant = assistant
+
+
+def prefetch(chat_id, ssrc):
+    """Bolna shuru hote hi speaker dhoond lo, taaki mute turant ho."""
+    if _assistant is None or (chat_id, ssrc) in speakers:
+        return
+    task = asyncio.create_task(find_speaker(_assistant, chat_id, ssrc))
+    tasks.add(task)
+    task.add_done_callback(lambda t: (tasks.discard(t), t.exception()))
 
 
 async def get_call(client, chat_id):
+    saved = calls_cache.get(chat_id)
+    if saved and time.monotonic() - saved[0] < 20:
+        return saved[1]
     full = await client(GetFullChannelRequest(chat_id))
-    return full.full_chat.call  # VC band ho to None
+    call = full.full_chat.call  # VC band ho to None
+    if call:
+        calls_cache[chat_id] = (time.monotonic(), call)
+    return call
 
 
 async def find_speaker(client, chat_id, ssrc):
     """Audio ID (ssrc) se pata karo kaun bol raha hai."""
+    if (chat_id, ssrc) in speakers:
+        return speakers[(chat_id, ssrc)]
     call = await get_call(client, chat_id)
     if not call:
         return None
@@ -33,6 +62,7 @@ async def find_speaker(client, chat_id, ssrc):
         call=call, ids=[], sources=[source], offset="", limit=10))
     for p in res.participants:
         if p.source in (source, ssrc):
+            speakers[(chat_id, ssrc)] = p
             return p
     return None
 
@@ -117,18 +147,28 @@ async def unmute_user(assistant, chat_id, user_id):
             return False
 
 
+async def has_rights(assistant, chat_id):
+    saved = rights.get(chat_id)
+    if saved and saved[1] and time.monotonic() - saved[0] < 60:
+        return True
+    ok = await can_manage_vc(assistant, chat_id)
+    rights[chat_id] = (time.monotonic(), ok)
+    return ok
+
+
 async def mute_speaker(bot, assistant, chat_id, ssrc, reason):
     p = await find_speaker(assistant, chat_id, ssrc)
     if not p:
         print(f"[{chat_id}] ssrc {ssrc} ka user nahi mila, mute nahi hua")
         return
-    if p.muted:
-        return
     user_id = utils.get_peer_id(p.peer)
     if p.is_self or user_id == OWNER_ID:
         print(f"[{chat_id}] owner/assistant ko mute nahi karta")
         return
-    if not await can_manage_vc(assistant, chat_id):
+    key = (chat_id, user_id)
+    if time.monotonic() - muted_at.get(key, -60) < 8:
+        return
+    if not await has_rights(assistant, chat_id):
         print(f"[{chat_id}] assistant ke paas Manage Video Chats right nahi hai")
         if time.monotonic() - warned.get(chat_id, -600) >= 600:
             warned[chat_id] = time.monotonic()
@@ -138,9 +178,10 @@ async def mute_speaker(bot, assistant, chat_id, ssrc, reason):
                 "aur Manage Video Chats right do.")
         return
 
-    ok = await set_mute(assistant, chat_id, p.peer, True)
-    if not ok:
-        print(f"[{chat_id}] mute API call fail hua, user {user_id}")
+    muted_at[key] = time.monotonic()
+    if not await set_mute(assistant, chat_id, p.peer, True):
+        muted_at.pop(key, None)
+        calls_cache.pop(chat_id, None)   # VC dobara shuru hua ho sakta hai
         return
 
     print(f"[{chat_id}] {user_id} ko mute kiya")
