@@ -1,27 +1,18 @@
-"""Telegram VC mein participant ko mute / unmute karna."""
+"""VC ka kaam (assistant), chat mute aur mute notice (bot)."""
 import asyncio
 import time
 
-from telethon import Button, utils
+from aiogram.types import ChatPermissions
+from telethon import utils
 from telethon.errors import UserAlreadyParticipantError, UserNotParticipantError
 from telethon.tl.functions.channels import GetFullChannelRequest
+from telethon.tl.functions.messages import ImportChatInviteRequest
 from telethon.tl.functions.phone import (
-    EditGroupCallParticipantRequest,
-    GetGroupParticipantsRequest,
-)
-from telethon.tl.functions.messages import (
-    ExportChatInviteRequest,
-    ImportChatInviteRequest,
-)
+    EditGroupCallParticipantRequest, GetGroupParticipantsRequest)
 
-from config import OWNER_ID
+import ui
 
-warned = {}     # chat_id -> pichli warning ka time
-calls_cache = {}   # chat_id -> (time, call)
-speakers = {}      # (chat_id, ssrc) -> participant
-rights = {}        # chat_id -> (time, bool)
-muted_at = {}      # (chat_id, user_id) -> time
-tasks = set()
+calls_cache, speakers, muted_at, warned, tasks = {}, {}, {}, {}, set()
 _assistant = None
 
 
@@ -31,7 +22,7 @@ def setup(assistant):
 
 
 def prefetch(chat_id, ssrc):
-    """Bolna shuru hote hi speaker dhoond lo, taaki mute turant ho."""
+    """Bolna shuru hote hi speaker dhoond lo."""
     if _assistant is None or (chat_id, ssrc) in speakers:
         return
     task = asyncio.create_task(find_speaker(_assistant, chat_id, ssrc))
@@ -39,26 +30,24 @@ def prefetch(chat_id, ssrc):
     task.add_done_callback(lambda t: (tasks.discard(t), t.exception()))
 
 
-async def get_call(client, chat_id):
+async def get_call(assistant, chat_id):
     saved = calls_cache.get(chat_id)
     if saved and time.monotonic() - saved[0] < 20:
         return saved[1]
-    full = await client(GetFullChannelRequest(chat_id))
-    call = full.full_chat.call  # VC band ho to None
+    call = (await assistant(GetFullChannelRequest(chat_id))).full_chat.call
     if call:
         calls_cache[chat_id] = (time.monotonic(), call)
     return call
 
 
-async def find_speaker(client, chat_id, ssrc):
-    """Audio ID (ssrc) se pata karo kaun bol raha hai."""
+async def find_speaker(assistant, chat_id, ssrc):
     if (chat_id, ssrc) in speakers:
         return speakers[(chat_id, ssrc)]
-    call = await get_call(client, chat_id)
+    call = await get_call(assistant, chat_id)
     if not call:
         return None
-    source = ssrc - 2**32 if ssrc >= 2**31 else ssrc  # signed int32
-    res = await client(GetGroupParticipantsRequest(
+    source = ssrc - 2**32 if ssrc >= 2**31 else ssrc
+    res = await assistant(GetGroupParticipantsRequest(
         call=call, ids=[], sources=[source], offset="", limit=10))
     for p in res.participants:
         if p.source in (source, ssrc):
@@ -68,15 +57,15 @@ async def find_speaker(client, chat_id, ssrc):
 
 
 async def ensure_joined(bot, assistant, chat_id):
-    """Assistant group mein nahi hai to bot ke invite link se add karo."""
+    """Assistant group mein nahi hai to bot ke invite link se lao."""
     try:
         await assistant.get_dialogs()
         await assistant.get_permissions(chat_id, "me")
         return
     except (ValueError, UserNotParticipantError):
         pass
-    invite = await bot(ExportChatInviteRequest(peer=chat_id))
-    code = invite.link.rsplit("/", 1)[-1].lstrip("+")
+    invite = await bot.create_chat_invite_link(chat_id, member_limit=1)
+    code = invite.invite_link.rsplit("/", 1)[-1].lstrip("+")
     try:
         await assistant(ImportChatInviteRequest(code))
     except UserAlreadyParticipantError:
@@ -85,110 +74,81 @@ async def ensure_joined(bot, assistant, chat_id):
 
 
 async def can_manage_vc(assistant, chat_id):
-    """Iske bina Telegram sabke liye mute nahi karne deta."""
-    try:
-        perms = await assistant.get_permissions(chat_id, "me")
-    except Exception as e:
-        print("Permission check fail:", repr(e))
-        return False
-    return bool(perms.is_creator or (perms.is_admin and perms.manage_call))
+    p = await assistant.get_permissions(chat_id, "me")
+    return p.is_creator or (p.is_admin and p.manage_call)
 
 
-async def set_mute(assistant, chat_id, peer, muted):
-    """
-    FIX: participant ko InputPeer mein convert karo.
-    p.peer ek Peer object hai, InputPeer nahi.
-    Pehle user_id nikalo, phir get_input_entity(user_id) call karo.
-    """
+async def vc_mute(assistant, chat_id, peer, muted):
+    await assistant(EditGroupCallParticipantRequest(
+        call=await get_call(assistant, chat_id),
+        participant=await assistant.get_input_entity(peer), muted=muted))
+
+
+async def vc_unmute(assistant, chat_id, user_id):
     call = await get_call(assistant, chat_id)
-    if not call:
-        print(f"[{chat_id}] VC active nahi hai, mute nahi ho sakta")
-        return False
-
-    # Peer object se user_id nikalo
-    try:
-        user_id = utils.get_peer_id(peer)
-    except Exception as e:
-        print(f"[{chat_id}] peer se user_id nikalne mein fail: {repr(e)}")
-        return False
-
-    # user_id se InputPeer resolve karo (Peer object seedhe mat pass karo)
-    try:
-        input_peer = await assistant.get_input_entity(user_id)
-    except Exception as e:
-        print(f"[{chat_id}] InputPeer resolve fail (user_id={user_id}): {repr(e)}")
-        return False
-
-    try:
-        await assistant(EditGroupCallParticipantRequest(
-            call=call,
-            participant=input_peer,  # InputPeer pass karo
-            muted=muted,
-        ))
-        return True
-    except Exception as e:
-        print(f"[{chat_id}] Mute API fail (user_id={user_id}): {repr(e)}")
-        return False
-
-
-async def unmute_user(assistant, chat_id, user_id):
-    call = await get_call(assistant, chat_id)
-    if not call:
-        return False
     offset = ""
-    while True:
+    while call:
         res = await assistant(GetGroupParticipantsRequest(
             call=call, ids=[], sources=[], offset=offset, limit=100))
         for p in res.participants:
             if utils.get_peer_id(p.peer) == user_id:
-                return await set_mute(assistant, chat_id, p.peer, False)
+                await vc_mute(assistant, chat_id, p.peer, False)
+                return True
         offset = res.next_offset
         if not offset or not res.participants:
-            return False
+            break
+    return False
 
 
-async def has_rights(assistant, chat_id):
-    saved = rights.get(chat_id)
-    if saved and saved[1] and time.monotonic() - saved[0] < 60:
-        return True
-    ok = await can_manage_vc(assistant, chat_id)
-    rights[chat_id] = (time.monotonic(), ok)
-    return ok
+async def chat_mute(bot, chat_id, user_id):
+    await bot.restrict_chat_member(
+        chat_id, user_id, ChatPermissions(can_send_messages=False))
+
+
+async def chat_unmute(bot, chat_id, user_id):
+    chat = await bot.get_chat(chat_id)        # group ki default permissions
+    await bot.restrict_chat_member(chat_id, user_id, chat.permissions)
+
+
+async def notify(bot, chat_id, user_id, name, where):
+    """where: v = voice chat, c = chat."""
+    place = "Voice Chat" if where == "v" else "Chat"
+    text = (f"{ui.e('mute')} <b>MUTED</b> ({place})\n\n"
+            f"{ui.e('shield')} {ui.mention(user_id, name)} ko gaali dene "
+            "par mute kiya gaya.\n<i>Sirf admin unmute kar sakte hain.</i>")
+    await ui.send(
+        bot.send_message, text, chat_id=chat_id,
+        keys=lambda premium: ui.keyboard([ui.button(
+            "Unmute", "bell", "success", premium,
+            callback_data=f"um:{where}:{user_id}")]))
 
 
 async def mute_speaker(bot, assistant, chat_id, ssrc, reason):
+    """listener.py ise VC gaali par bulata hai."""
     p = await find_speaker(assistant, chat_id, ssrc)
-    if not p:
-        print(f"[{chat_id}] ssrc {ssrc} ka user nahi mila, mute nahi hua")
+    if not p or p.is_self:
         return
     user_id = utils.get_peer_id(p.peer)
-    if p.is_self or user_id == OWNER_ID:
-        print(f"[{chat_id}] owner/assistant ko mute nahi karta")
+    if user_id < 0:                      # channel banke bolne wala
+        member_name, admin = "Channel", False
+    else:
+        member = await bot.get_chat_member(chat_id, user_id)
+        member_name = member.user.full_name
+        admin = member.status in ("creator", "administrator")
+    if admin or time.monotonic() - muted_at.get((chat_id, user_id), -60) < 8:
         return
-    key = (chat_id, user_id)
-    if time.monotonic() - muted_at.get(key, -60) < 8:
-        return
-    if not await has_rights(assistant, chat_id):
-        print(f"[{chat_id}] assistant ke paas Manage Video Chats right nahi hai")
+    if not await can_manage_vc(assistant, chat_id):
         if time.monotonic() - warned.get(chat_id, -600) >= 600:
             warned[chat_id] = time.monotonic()
             await bot.send_message(
-                chat_id,
-                "Gaali pakdi, par mute nahi kar sakta. Assistant ko admin banao "
-                "aur Manage Video Chats right do.")
+                chat_id, "Gaali pakdi, par assistant ko admin banao aur "
+                         "Manage Video Chats do.")
         return
-
-    muted_at[key] = time.monotonic()
-    if not await set_mute(assistant, chat_id, p.peer, True):
-        muted_at.pop(key, None)
-        calls_cache.pop(chat_id, None)   # VC dobara shuru hua ho sakta hai
-        return
-
-    print(f"[{chat_id}] {user_id} ko mute kiya")
-    await bot.send_message(
-        chat_id,
-        f'<a href="tg://user?id={user_id}">User</a> ko VC mein mute kiya '
-        f"({reason.split(':')[0]}). Admin neeche button se unmute kar sakte hain.",
-        parse_mode="html",
-        buttons=[[Button.inline("Unmute", f"unmute:{user_id}".encode())]],
-    )
+    muted_at[(chat_id, user_id)] = time.monotonic()
+    try:
+        await vc_mute(assistant, chat_id, p.peer, True)
+    except Exception:
+        muted_at.pop((chat_id, user_id), None)
+        calls_cache.pop(chat_id, None)
+        raise
+    await notify(bot, chat_id, user_id, member_name, "v")
