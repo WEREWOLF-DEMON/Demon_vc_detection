@@ -1,10 +1,10 @@
-"""TinyASR: bhasha pehchano (tinylid), sahi language pack lo, text banao."""
+"""TinyASR (Telegram): free, apne server par. Bhasha fix hai, andaaza nahi."""
 import ctypes as C
 import json
 import os
-from collections import OrderedDict
 
-from config import ASR_DIR, ASR_THREADS, LANGUAGE, MAX_PACKS
+ASR_DIR = os.environ.get("ASR_DIR", "asr")
+ASR_THREADS = int(os.environ.get("ASR_THREADS", "1"))
 
 lib = C.CDLL(os.path.abspath(os.path.join(ASR_DIR, "libasr.so")))
 PCM = C.POINTER(C.c_float)
@@ -16,10 +16,6 @@ lib.shim_langs.argtypes = [C.c_void_p, C.c_char_p, C.c_size_t]
 lib.shim_langs.restype = None
 lib.shim_run.argtypes = [C.c_void_p, C.c_char_p, PCM, C.c_size_t,
                          C.c_char_p, C.c_size_t, C.c_char_p, C.c_size_t]
-lib.shim_lid_load.argtypes = [C.c_char_p, C.c_size_t, C.c_char_p, C.c_size_t]
-lib.shim_lid_load.restype = C.c_void_p
-lib.shim_lid_detect.argtypes = [C.c_void_p, PCM, C.c_size_t,
-                                C.c_char_p, C.c_char_p, C.c_size_t]
 
 
 def path(name):
@@ -42,50 +38,29 @@ def pack_langs(model):
 
 
 class Engine:
-    def __init__(self):
+    def __init__(self, wanted):
         with open(path("map.json"), encoding="utf-8") as f:
-            self.packs = json.load(f)          # language -> pack file
-        wanted = [c.strip() for c in LANGUAGE.split(",") if c.strip()]
-        if "auto" in wanted:
-            wanted = list(self.packs)
-        self.langs = [c for c in wanted if c in self.packs]
+            packs = json.load(f)               # language -> pack file
+        self.langs = [c for c in wanted if c in packs]
+        missing = [c for c in wanted if c not in packs]
+        if missing:
+            print(f"Ye bhasha TinyASR mein nahi: {missing}. Available: {sorted(packs)}")
         if not self.langs:
-            raise RuntimeError(f"LANGUAGE_CODE galat. Ye chalte hain: {', '.join(sorted(self.packs))}")
-        self.loaded = OrderedDict()            # RAM bachane ke liye cache
-        self.lid = None
-        if len(self.langs) > 1:
-            with open(path("tinylid.bin"), "rb") as f:
-                self.lid_bytes = f.read()
-            with open(path("silero_vad.onnx"), "rb") as f:
-                self.vad_bytes = f.read()
-            self.lid = lib.shim_lid_load(self.lid_bytes, len(self.lid_bytes),
-                                         self.vad_bytes, len(self.vad_bytes))
-            if not self.lid:
-                raise RuntimeError("tinylid load nahi hua")
-        print(f"TinyASR tayyar: {len(self.langs)} languages")
+            raise SystemExit("LANGUAGES galat hai, jaise hi,en likho.")
+        loaded = {}                            # ek pack ek hi baar
+        self.models = {}
+        for lang in self.langs:
+            name = packs[lang]
+            loaded.setdefault(name, load_pack(name))
+            self.models[lang] = loaded[name]
+        print(f"TinyASR tayyar: {self.langs}")
 
-    def model(self, name):
-        if name in self.loaded:
-            self.loaded.move_to_end(name)
-        else:
-            if len(self.loaded) >= MAX_PACKS:
-                lib.shim_free(self.loaded.popitem(last=False)[1])
-            self.loaded[name] = load_pack(name)
-        return self.loaded[name]
-
-    def transcribe(self, audio):
-        """audio: 16 kHz mono float32. Return (text, language)."""
-        pcm = audio.ctypes.data_as(PCM)
-        lang = self.langs[0]
-        if self.lid:
-            out = C.create_string_buffer(64)
-            if not lib.shim_lid_detect(self.lid, pcm, len(audio),
-                                       ",".join(self.langs).encode(), out, len(out)):
-                return "", None              # bhasha/speech nahi mili
-            lang = out.value.decode()
+    def transcribe(self, audio, lang):
+        """audio: 16 kHz mono float32."""
         result = C.create_string_buffer(65536)
         err = C.create_string_buffer(512)
-        if not lib.shim_run(self.model(self.packs[lang]), lang.encode(), pcm, len(audio),
+        if not lib.shim_run(self.models[lang], lang.encode(),
+                            audio.ctypes.data_as(PCM), len(audio),
                             result, len(result), err, len(err)):
             raise RuntimeError(err.value.decode(errors="replace"))
         texts = []
@@ -94,4 +69,4 @@ class Engine:
                 data = json.loads(chunk)
                 texts += [w["text"] for w in (data if isinstance(data, list) else [data])
                           if w.get("text")]
-        return " ".join(texts), lang
+        return " ".join(texts)
