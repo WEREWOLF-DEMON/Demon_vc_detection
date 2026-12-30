@@ -1,5 +1,7 @@
 """Bot yahin se shuru hota hai."""
 import asyncio
+import html
+import logging
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -11,13 +13,36 @@ import config
 import db
 import handlers
 import listener
+import moderator
 import ui
+
+# Telethon / PyTgCalls ki warning aur error logs mein dikhe
+logging.basicConfig(level=logging.WARNING,
+                    format="%(levelname)s %(name)s: %(message)s")
+
+
+async def keep_connected(bot, assistant):
+    """Har 15 second mein assistant ka connection check karo."""
+    reported = False
+    while True:
+        await asyncio.sleep(15)
+        try:
+            await moderator.ensure_connected(assistant)
+            reported = False
+        except Exception as error:
+            print("Assistant connect nahi hua:", repr(error))
+            if not reported:                  # baar-baar message na bheje
+                reported = True
+                await handlers.log(bot, (
+                    "<b>Assistant disconnect ho gaya</b>\n"
+                    f"<code>{html.escape(repr(error))}</code>"))
 
 
 async def main():
     await db.load()
     assistant = TelegramClient(
-        StringSession(config.STRING_SESSION), config.API_ID, config.API_HASH)
+        StringSession(config.STRING_SESSION), config.API_ID, config.API_HASH,
+        connection_retries=10, retry_delay=3)
     await assistant.connect()
     if not await assistant.is_user_authorized():
         raise SystemExit("STRING_SESSION galat ya expire hai (Telethon v1 chahiye).")
@@ -45,7 +70,8 @@ async def main():
             print("Assistant log group mein nahi hai:", error)
 
     tasks = [asyncio.create_task(listener.worker(bot, assistant)),
-             asyncio.create_task(listener.silence_watcher())]
+             asyncio.create_task(listener.silence_watcher()),
+             asyncio.create_task(keep_connected(bot, assistant))]
     print(f"@{me.username} chalu hai.")
     try:
         await dispatcher.start_polling(bot, assistant=assistant, calls=calls)
