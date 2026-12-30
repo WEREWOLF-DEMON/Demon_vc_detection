@@ -39,9 +39,9 @@
       "value": "base"
     },
     "STT_ENGINE": {
-      "description": "g4f (fail ho to local) ya local (Hindi ke liye behtar)",
+      "description": "local (recommended)",
       "required": false,
-      "value": "g4f"
+      "value": "local"
     },
     "G4F_PROVIDER": {
       "description": "g4f ka audio provider",
