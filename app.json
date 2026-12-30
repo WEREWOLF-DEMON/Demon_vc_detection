@@ -23,11 +23,6 @@
       "description": "Assistant ki Telethon v1 string session",
       "required": true
     },
-    "LANGUAGE_CODE": {
-      "description": "hi (Hindi/Hinglish), en, ya auto",
-      "required": false,
-      "value": "hi"
-    },
     "BUILTIN_WORDS": {
       "description": "true: ready-made multi-language gaali list use karo",
       "required": false,
@@ -36,17 +31,12 @@
     "WHISPER_MODEL": {
       "description": "base (tez) ya small (behtar Hindi, dheema). tiny bhi chalega",
       "required": false,
-      "value": "base"
+      "value": "small"
     },
-    "STT_ENGINE": {
-      "description": "local (recommended)",
+    "LANGUAGES": {
+      "description": "Kis bhasha mein sunna hai, kram se",
       "required": false,
-      "value": "local"
-    },
-    "G4F_PROVIDER": {
-      "description": "g4f ka audio provider",
-      "required": false,
-      "value": "Microsoft_Phi_4_Multimodal"
+      "value": "hi,en"
     }
   },
   "formation": {
