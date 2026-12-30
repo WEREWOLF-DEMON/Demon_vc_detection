@@ -18,7 +18,7 @@ OWNER_ID = int(need("OWNER_ID"))
 STRING_SESSION = "".join(need("STRING_SESSION").split()).strip("\"'")   # Telethon v1 wali
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
-STT_ENGINE = os.environ.get("STT_ENGINE", "g4f").strip().lower()  # g4f ya local
+STT_ENGINE = os.environ.get("STT_ENGINE", "local").strip().lower()  # local (default) ya g4f
 G4F_PROVIDER = os.environ.get("G4F_PROVIDER", "Microsoft_Phi_4_Multimodal")
 G4F_MODEL = os.environ.get("G4F_MODEL", "")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
