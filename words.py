@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 import re
 import unicodedata
 
-from config import BUILTIN_DIR, BUILTIN_WORDS, DATABASE_URL, WORDS_FILE
+from config import BUILTIN_DIR, BUILTIN_WORDS
 
 PUNCT = re.compile(r"[.,!?;:\"'`()\[\]{}<>*@#|/\\_\-।॥…“”‘’]+")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -89,34 +89,9 @@ def load_builtin():
     return lists
 
 
-def db():
-    import psycopg
-    conn = psycopg.connect(DATABASE_URL, sslmode="require")
-    conn.execute("CREATE TABLE IF NOT EXISTS words (word TEXT PRIMARY KEY)")
-    return conn
-
-
-def load():
-    if DATABASE_URL:
-        with db() as conn:
-            found = (clean(r[0]) for r in conn.execute("SELECT word FROM words"))
-            return {w for w in found if w}
-    return read_list(WORDS_FILE)
-
-
-words = load()          # owner ke /addword wale words
+words = set()           # owner ke words; start par MongoDB se aate hain
 builtin = load_builtin()
-print(f"Words: {len(words)} custom, {sum(map(len, builtin.values()))} built-in")
-
-
-def save():
-    with open(WORDS_FILE, "w", encoding="utf-8") as f:
-        f.write("".join(w + "\n" for w in sorted(words)))
-    if DATABASE_URL:
-        with db() as conn:
-            conn.execute("DELETE FROM words")
-            conn.cursor().executemany(
-                "INSERT INTO words (word) VALUES (%s)", [(w,) for w in words])
+print(f"Words: {sum(map(len, builtin.values()))} built-in")
 
 
 def split_input(raw):
@@ -127,14 +102,12 @@ def split_input(raw):
 def add(raw):
     new = [w for w in dict.fromkeys(split_input(raw)) if w not in words]
     words.update(new)
-    save()
     return new
 
 
 def remove(raw):
     old = [w for w in dict.fromkeys(split_input(raw)) if w in words]
     words.difference_update(old)
-    save()
     return old
 
 
